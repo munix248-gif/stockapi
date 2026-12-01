@@ -1,0 +1,113 @@
+openapi: 3.0.3
+info:
+  title: StockAPI
+  version: 1.0.0
+  description: API REST de control de inventario con autenticación JWT por roles (administrador y almacenista).
+servers:
+  - url: http://localhost:5000/api/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Producto:
+      type: object
+      properties:
+        id: { type: integer }
+        sku: { type: string, example: CUA-100 }
+        nombre: { type: string, example: Cuaderno profesional }
+        categoria_id: { type: integer, nullable: true }
+        stock: { type: integer, example: 120 }
+        stock_minimo: { type: integer, example: 10 }
+        stock_bajo: { type: boolean }
+    Movimiento:
+      type: object
+      properties:
+        id: { type: integer }
+        producto_id: { type: integer }
+        usuario_id: { type: integer }
+        tipo: { type: string, enum: [entrada, salida] }
+        cantidad: { type: integer }
+        fecha: { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      summary: Inicia sesión y devuelve un token JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: Token emitido }
+        "401": { description: Credenciales incorrectas }
+  /productos:
+    get:
+      summary: Lista productos con paginación y filtro de stock bajo
+      parameters:
+        - { in: query, name: pagina, schema: { type: integer } }
+        - { in: query, name: stock_bajo, schema: { type: boolean } }
+      responses:
+        "200": { description: Lista de productos }
+    post:
+      summary: Crea un producto (solo administrador)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Producto" }
+      responses:
+        "201": { description: Producto creado }
+        "409": { description: SKU duplicado }
+  /productos/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: integer } }
+    get:
+      summary: Obtiene un producto
+      responses:
+        "200": { description: Producto }
+        "404": { description: No encontrado }
+    put:
+      summary: Actualiza un producto (solo administrador)
+      responses:
+        "200": { description: Producto actualizado }
+    delete:
+      summary: Elimina un producto (solo administrador)
+      responses:
+        "204": { description: Eliminado }
+  /movimientos:
+    get:
+      summary: Historial de movimientos por rango de fechas
+      parameters:
+        - { in: query, name: desde, schema: { type: string, format: date } }
+        - { in: query, name: hasta, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Lista de movimientos }
+    post:
+      summary: Registra una entrada o salida de almacén
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [producto_id, tipo, cantidad]
+              properties:
+                producto_id: { type: integer }
+                tipo: { type: string, enum: [entrada, salida] }
+                cantidad: { type: integer, minimum: 1 }
+      responses:
+        "201": { description: Movimiento registrado }
+        "409": { description: Stock insuficiente }
